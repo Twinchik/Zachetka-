@@ -13,6 +13,7 @@ html,body{overscroll-behavior-y:contain}
 #pull-indicator.loading span{animation:pull-spin .8s linear infinite}
 @keyframes pull-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#pull-indicator{transition:none}#pull-indicator.loading span{animation:none}}
+#random{background:#21834b;color:#fff}#random:active{background:#196b3c}#random:focus-visible{outline-color:#21834b}
 </style></head><body><div id="pull-indicator" aria-hidden="true"><span>↻</span></div><main>
 <h1>Зачётка</h1>
 <div class="tabs" id="tabs"><button data-sub="info" aria-pressed="true">Информатика</button><button data-sub="nkm" aria-pressed="false">НКМ</button></div>

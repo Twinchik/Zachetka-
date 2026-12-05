@@ -11,18 +11,59 @@
 <div class="actions"><button class="primary" id="random">Случайный вопрос</button><button id="unlearned" aria-pressed="false">Не выученные</button><button id="refresh">Обновить</button></div><div id="list"></div><p class="muted">Отметки об изучении хранятся на этом устройстве. Приложение не изменяет Google Таблицу.</p></main>
 <script>
 try{window.Telegram?.WebApp?.ready();window.Telegram?.WebApp?.expand()}catch{}
-const SOURCES={info:'',nkm:''}; // Insert the owner's published CSV URLs here.
+const SHEET_ID='1DqCG9PbYFrSKVhVlLLHv9oy0nngfJ_NSr5TMo88AhQw';
+const SOURCES={info:903115529,nkm:191106321};
 const demo={info:[{id:'1',q:'Что такое информатика?',a:'Информатика — наука о сборе, хранении, обработке и передаче информации.'},{id:'2',q:'Что такое данные?',a:'Данные — информация, представленная в форме, пригодной для обработки.'},{id:'3',q:'Какие свойства характеризуют качество информации?',a:'Достоверность, актуальность, полнота и доступность.'}],nkm:[{id:'1',q:'Что такое конструкционные материалы?',a:'Материалы для изготовления деталей, машин и конструкций.'},{id:'2',q:'Что такое микроструктура?',a:'Строение материала, наблюдаемое при увеличении.'}]};
 function read(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}}
 function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
-let cache=read('zachetka-cache-v2',{}),done=read('zachetka-progress-v1',{}),sub='info',only=false,busy=false;
+let cache=read('zachetka-cache-v2',{}),done=read('zachetka-progress-v1',{}),sub='info',only=false;
 const $=id=>document.getElementById(id),items=()=>cache[sub]?.rows||demo[sub],key=q=>sub+':'+q.id+':'+q.q;
 function node(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 function render(openId){const all=items(),n=all.filter(q=>done[key(q)]).length;$('count').textContent=n+' из '+all.length+' вопросов выучено';$('progress').max=all.length||1;$('progress').value=n;const search=$('search').value.toLowerCase().trim(),rows=all.filter(q=>(!only||!done[key(q)])&&(!search||(q.id+' '+q.q+' '+q.a).toLowerCase().includes(search)));const list=$('list');list.replaceChildren();if(!rows.length)list.append(node('p','Вопросы не найдены','muted'));
 for(const q of rows){const d=node('details');d.open=q.id===openId;const s=node('summary');s.append(node('span',q.id+'.','num'),node('span',q.q+(done[key(q)]?' ✓':'')));const a=node('div',q.a||'Ответ пока не добавлен','answer'),l=node('label',null,'learn'),c=node('input');c.type='checkbox';c.checked=!!done[key(q)];c.onchange=()=>{done[key(q)]=c.checked;save('zachetka-progress-v1',done);render(q.id)};l.append(c,node('span','Я выучил этот вопрос'));d.append(s,a,l);list.append(d);if(d.open)requestAnimationFrame(()=>d.scrollIntoView({block:'nearest'}))}}
-function parseCSV(text){text=text.replace(/^\uFEFF/,'');let rows=[],row=[],field='',quoted=false,sep=text.split(/\r?\n/,1)[0].includes(';')?';':',';for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'){if(quoted&&text[i+1]==='"'){field+='"';i++}else quoted=!quoted}else if(!quoted&&c===sep){row.push(field);field=''}else if(!quoted&&(c==='\n'||c==='\r')){if(c==='\r'&&text[i+1]==='\n')i++;row.push(field);rows.push(row);row=[];field=''}else field+=c}if(quoted)throw Error('CSV: незакрытые кавычки');if(row.length||field){row.push(field);rows.push(row)}const h=rows[0]||[];if(h[1]?.trim().toLowerCase()!=='вопрос'||h[2]?.trim().toLowerCase()!=='ответ')throw Error('Ожидаются столбцы №, Вопрос, Ответ');return rows.slice(1).filter(r=>r[1]?.trim()).map((r,i)=>({id:String(r[0]||i+1).trim(),q:r[1],a:r[2]||''}))}
-function status(){const c=cache[sub];$('status').textContent=!SOURCES[sub]?'Демонстрационная версия · источник ещё не подключён':c?'Данные обновлены: '+new Date(c.time).toLocaleString('ru-RU'):'Источник подключён · пока показаны примеры'}
-async function sync(){if(busy)return;busy=true;$('refresh').disabled=true;const source=sub;if(!SOURCES[source]){status();busy=false;$('refresh').disabled=false;return}$('status').textContent='Получаем актуальные вопросы…';try{const u=new URL(SOURCES[source]);if(u.protocol!=='https:'||u.hostname!=='docs.google.com')throw Error('Некорректный адрес источника');const res=await fetch(u,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('HTTP '+res.status);const rows=parseCSV(await res.text());cache[source]={rows,time:Date.now()};save('zachetka-cache-v2',cache);if(sub===source){render();status()}}catch{if(sub===source)$('status').textContent=cache[source]?'Не удалось обновить · показана последняя сохранённая версия':'Не удалось получить материалы · показаны примеры'}finally{busy=false;$('refresh').disabled=false;if(sub!==source)sync()}}
+function parseGoogleResponse(response){
+  if(response?.status!=='ok')throw Error('Google не предоставил данные');
+  const table=response.table;
+  if(!Array.isArray(table?.cols)||!Array.isArray(table?.rows))throw Error('Некорректный ответ Google');
+  const header=table.cols.map(c=>String(c.label||'').trim().toLowerCase());
+  if(header[1]!=='вопрос'||header[2]!=='ответ')throw Error('Ожидаются столбцы №, Вопрос, Ответ');
+  const val=(cell)=>String(cell?.v??cell?.f??'');
+  return table.rows.filter(r=>val(r.c?.[1]).trim()).map((r,i)=>({id:val(r.c?.[0]).trim()||String(i+1),q:val(r.c?.[1]),a:val(r.c?.[2])}));
+}
+let requestNumber=0;
+function requestGoogle(source){
+  return new Promise((resolve,reject)=>{
+    const callback='zachetkaGoogle_'+Date.now()+'_'+(++requestNumber);
+    const script=document.createElement('script');
+    const url=new URL('https://docs.google.com/spreadsheets/d/'+SHEET_ID+'/gviz/tq');
+    url.searchParams.set('gid',String(SOURCES[source]));
+    url.searchParams.set('range','A:C');
+    url.searchParams.set('headers','1');
+    url.searchParams.set('tqx','out:json;responseHandler:'+callback);
+    url.searchParams.set('_',String(Date.now()));
+    let timer;
+    function cleanup(){clearTimeout(timer);script.remove();delete window[callback]}
+    window[callback]=response=>{try{const rows=parseGoogleResponse(response);cleanup();resolve(rows)}catch(e){cleanup();reject(e)}};
+    script.onerror=()=>{cleanup();reject(Error('Не удалось загрузить данные Google'))};
+    timer=setTimeout(()=>{cleanup();reject(Error('Google не ответил вовремя'))},15000);
+    script.async=true;script.referrerPolicy='no-referrer';script.src=url.href;document.head.append(script);
+  });
+}
+const pending={},errors={};
+function status(){
+  const c=cache[sub];
+  $('refresh').disabled=!!pending[sub];
+  $('status').textContent=pending[sub]?'Получаем актуальные вопросы…':errors[sub]?(c?'Не удалось обновить · показана последняя сохранённая версия':'Не удалось получить материалы из Google · проверьте доступ к таблице. Показаны примеры.'):c?'Данные обновлены: '+new Date(c.time).toLocaleString('ru-RU'):'Подключение к Google Таблице…';
+}
+async function sync(){
+  const source=sub;
+  if(pending[source])return;
+  pending[source]=true;delete errors[source];status();
+  try{const rows=await requestGoogle(source);cache[source]={rows,time:Date.now()};save('zachetka-cache-v2',cache);if(sub===source)render()}
+  catch(e){errors[source]=true;console.warn('Zachetka: Google Sheets sync',e)}
+  finally{delete pending[source];if(sub===source)status()}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-(cache[sub]?.time||0)>60000)sync()});
 $('tabs').onclick=e=>{const b=e.target.closest('button[data-sub]');if(!b)return;sub=b.dataset.sub;for(const x of $('tabs').children)x.setAttribute('aria-pressed',String(x===b));$('search').value='';render();status();sync()};
 $('search').oninput=()=>render();$('unlearned').onclick=()=>{only=!only;$('unlearned').setAttribute('aria-pressed',String(only));render()};$('random').onclick=()=>{const all=items(),fresh=all.filter(q=>!done[key(q)]),pool=fresh.length?fresh:all;if(!pool.length)return;only=false;$('unlearned').setAttribute('aria-pressed','false');$('search').value='';render(pool[Math.floor(Math.random()*pool.length)].id)};$('refresh').onclick=sync;render();status();sync();
 </script></body></html>
